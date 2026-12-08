@@ -1,0 +1,20 @@
+[toolchain]
+anchor_version = "1.2.2"
+solana_version = "4.1.2"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.devnet]
+ringside = "Bv74MSbHNKRbT5aiKqXCT6PXoHTxnQRKffEU1QDfvKZP"
+
+[programs.localnet]
+ringside = "Bv74MSbHNKRbT5aiKqXCT6PXoHTxnQRKffEU1QDfvKZP"
+
+[provider]
+cluster = "Devnet"
+wallet = "/home/sammyxxiv/.config/solana/ringside/admin.json"
+
+[scripts]
+test = "npm run test:program"

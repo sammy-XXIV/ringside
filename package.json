@@ -1,0 +1,27 @@
+{
+  "private": true,
+  "name": "ringside-devnet",
+  "scripts": {
+    "test:program": "ts-mocha -p tsconfig.json -t 180000 tests/program.ts",
+    "test:sdk": "ts-mocha -p tsconfig.json sdk/tests/*.ts",
+    "test:bot": "ts-mocha -p tsconfig.json bot/tests/*.ts",
+    "build:bot": "tsc -p tsconfig.bot.json",
+    "bot": "npm run build:bot && node dist/bot/run.js",
+    "play": "npm run build:bot && node dist/bot/play.js",
+    "play:report": "npm run build:bot && node dist/bot/play.js --report",
+    "demo:setup": "npm run build:bot && node dist/scripts/setup-demo.js",
+    "demo:verify": "npm run build:bot && node dist/scripts/verify-result.js"
+  },
+  "devDependencies": {
+    "@anchor-lang/core": "1.2.2",
+    "@solana/spl-token": "0.4.14",
+    "@solana/web3.js": "1.98.4",
+    "@types/chai": "4.3.20",
+    "@types/mocha": "10.0.10",
+    "@types/node": "22.15.30",
+    "chai": "4.5.0",
+    "mocha": "10.8.2",
+    "ts-mocha": "10.1.0",
+    "typescript": "5.9.3"
+  }
+}

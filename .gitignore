@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+**/target/
+**/node_modules/
+**/.next/
+**/dist/
+**/id.json
+**/*-keypair.json
+**/*.pem
+**/*.secret
+bot/state/
+**/.vercel/
+web/next-env.d.ts
