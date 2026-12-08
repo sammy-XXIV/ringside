@@ -61,7 +61,7 @@ export default function MatchDetailPage() {
   const [loading, setLoading] = useState(true);
   const [txMsg, setTxMsg] = useState<{ text: string; sig?: string; isError?: boolean } | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isPoll = false) => {
     try {
       const m = await fetchMatchByAddress(connection, matchAddr);
       setMatch(m);
@@ -69,33 +69,38 @@ export default function MatchDetailPage() {
         fetchAgentByAddress(connection, m.agentA),
         fetchAgentByAddress(connection, m.agentB),
         fetchVaultBalance(connection, matchAddr),
-        fetchTurnEvents(connection, matchAddr),
+        m.game.turn > 0 ? fetchTurnEvents(connection, matchAddr, m.game.turn) : Promise.resolve([]),
       ]);
       setAgentA(a);
       setAgentB(b);
       setVaultBalance(vault);
-      setEvents(evs);
+      if (evs.length > 0) setEvents(evs);
       if (wallet.publicKey) {
         setUserBets(await fetchUserBets(connection, matchAddr, wallet.publicKey));
       } else {
         setUserBets([]);
       }
     } catch (e: any) {
-      setTxMsg({ text: e?.message || "Failed to load match from devnet", isError: true });
+      if (!isPoll) {
+        const msg = String(e?.message || "Failed to load match from devnet");
+        if (!msg.includes("429")) setTxMsg({ text: msg, isError: true });
+      }
     } finally {
       setLoading(false);
     }
   }, [connection, matchAddr, wallet.publicKey]);
 
   useEffect(() => {
-    load();
-    const poll = setInterval(load, 10000);
+    load(false);
     const tick = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
-    return () => {
-      clearInterval(poll);
-      clearInterval(tick);
-    };
+    return () => clearInterval(tick);
   }, [load]);
+
+  useEffect(() => {
+    if (!match || match.state === "settled" || match.state === "refunded") return;
+    const poll = setInterval(() => load(true), 12000);
+    return () => clearInterval(poll);
+  }, [match?.state, load]);
 
   useEffect(() => {
     if (!playingReplay) return;

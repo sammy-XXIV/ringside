@@ -313,44 +313,68 @@ export async function fetchUserBets(connection: Connection, matchAddr: string, b
   return results;
 }
 
-export async function fetchTurnEvents(connection: Connection, matchAddr: string): Promise<TurnEventRecord[]> {
+const turnEventCache = new Map<string, { turnCount: number; events: TurnEventRecord[] }>();
+
+export async function fetchTurnEvents(
+  connection: Connection,
+  matchAddr: string,
+  expectedTurns?: number
+): Promise<TurnEventRecord[]> {
+  const cached = turnEventCache.get(matchAddr);
+  if (cached && expectedTurns !== undefined && cached.turnCount >= expectedTurns && cached.events.length >= expectedTurns) {
+    return cached.events;
+  }
   const program = getReadOnlyProgram(connection);
   const parser = new anchor.EventParser(PROGRAM_ID, program.coder);
   const matchPk = new PublicKey(matchAddr);
-  const sigs = await connection.getSignaturesForAddress(matchPk, { limit: 60 }, "confirmed");
-  const byTurn = new Map<number, TurnEventRecord>();
-  for (const s of sigs) {
-    if (s.err) continue;
-    const tx = await connection.getTransaction(s.signature, {
-      commitment: "confirmed",
-      maxSupportedTransactionVersion: 0,
-    });
-    const logs = tx?.meta?.logMessages;
-    if (!logs) continue;
-    for (const ev of parser.parseLogs(logs)) {
-      if (ev.name === "turnResolved" || ev.name === "TurnResolved") {
-        const d: any = ev.data;
-        const turn = Number(d.turn);
-        byTurn.set(turn, {
-          turn,
-          actionA: Number(d.actionA ?? d.action_a),
-          actionB: Number(d.actionB ?? d.action_b),
-          aX: Number(d.aX ?? d.a_x),
-          aY: Number(d.aY ?? d.a_y),
-          aHealth: Number(d.aHealth ?? d.a_health),
-          aShots: Number(d.aShots ?? d.a_shots),
-          bX: Number(d.bX ?? d.b_x),
-          bY: Number(d.bY ?? d.b_y),
-          bHealth: Number(d.bHealth ?? d.b_health),
-          bShots: Number(d.bShots ?? d.b_shots),
-          packAvailable: Boolean(d.packAvailable ?? d.pack_available),
-          winner: Number(d.winner),
-          signature: s.signature,
+  const byTurn = new Map<number, TurnEventRecord>((cached?.events ?? []).map((e) => [e.turn, e]));
+  try {
+    const sigs = await connection.getSignaturesForAddress(matchPk, { limit: 36 }, "confirmed");
+    for (const s of sigs) {
+      if (s.err) continue;
+      if (expectedTurns !== undefined && byTurn.size >= expectedTurns) break;
+      try {
+        const tx = await connection.getTransaction(s.signature, {
+          commitment: "confirmed",
+          maxSupportedTransactionVersion: 0,
         });
+        const logs = tx?.meta?.logMessages;
+        if (logs) {
+          for (const ev of parser.parseLogs(logs)) {
+            if (ev.name === "turnResolved" || ev.name === "TurnResolved") {
+              const d: any = ev.data;
+              const turn = Number(d.turn);
+              byTurn.set(turn, {
+                turn,
+                actionA: Number(d.actionA ?? d.action_a),
+                actionB: Number(d.actionB ?? d.action_b),
+                aX: Number(d.aX ?? d.a_x),
+                aY: Number(d.aY ?? d.a_y),
+                aHealth: Number(d.aHealth ?? d.a_health),
+                aShots: Number(d.aShots ?? d.a_shots),
+                bX: Number(d.bX ?? d.b_x),
+                bY: Number(d.bY ?? d.b_y),
+                bHealth: Number(d.bHealth ?? d.b_health),
+                bShots: Number(d.bShots ?? d.b_shots),
+                packAvailable: Boolean(d.packAvailable ?? d.pack_available),
+                winner: Number(d.winner),
+                signature: s.signature,
+              });
+            }
+          }
+        }
+        await new Promise((r) => setTimeout(r, 180));
+      } catch {
+        // Stop on transient RPC 429 so we preserve already-decoded events without showing an error banner.
+        break;
       }
     }
+  } catch {
+    // Preserve cached events on transient RPC rate limits.
   }
-  return Array.from(byTurn.values()).sort((a, b) => a.turn - b.turn);
+  const list = Array.from(byTurn.values()).sort((a, b) => a.turn - b.turn);
+  turnEventCache.set(matchAddr, { turnCount: Math.max(expectedTurns ?? 0, list.length), events: list });
+  return list;
 }
 
 export async function registerAgentOnChain(
